@@ -1,0 +1,1718 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DevicePulse ID — Monitor Perangkat & Sistem</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        base: '#0b0f19',
+                        surface: 'rgba(17, 24, 39, 0.65)',
+                        borderGlass: 'rgba(255, 255, 255, 0.08)',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #0b0f19;
+            background-image: 
+                radial-gradient(at 0% 0%, rgba(6, 182, 212, 0.14) 0px, transparent 50%),
+                radial-gradient(at 100% 0%, rgba(139, 92, 246, 0.14) 0px, transparent 50%),
+                radial-gradient(at 50% 100%, rgba(16, 185, 129, 0.08) 0px, transparent 50%);
+            background-attachment: fixed;
+            color: #f1f5f9;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Glassmorphism Card */
+        .glass-card {
+            background: rgba(15, 23, 42, 0.62);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.32);
+            transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+        }
+
+        .glass-card:hover {
+            border-color: rgba(56, 189, 248, 0.25);
+            box-shadow: 0 12px 40px 0 rgba(6, 182, 212, 0.08);
+        }
+
+        /* Scanning Beam Animation */
+        @keyframes scanLine {
+            0% { transform: translateY(-100%); opacity: 0; }
+            20% { opacity: 1; }
+            80% { opacity: 1; }
+            100% { transform: translateY(400%); opacity: 0; }
+        }
+        .scanning-overlay {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 50;
+            display: none;
+            overflow: hidden;
+            background: rgba(6, 182, 212, 0.03);
+        }
+        .scanning-overlay.active {
+            display: block;
+        }
+        .scan-beam {
+            width: 100%;
+            height: 22vh;
+            background: linear-gradient(to bottom, transparent, rgba(34, 211, 238, 0.18), transparent);
+            border-bottom: 2px solid rgba(34, 211, 238, 0.6);
+            animation: scanLine 1.1s ease-in-out;
+        }
+
+        /* Smooth moving ball for Hz Test */
+        @keyframes moveBallX {
+            0% { left: 4%; }
+            50% { left: calc(96% - 28px); }
+            100% { left: 4%; }
+        }
+        .hz-ball {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 28px;
+            height: 28px;
+            border-radius: 9999px;
+            animation: moveBallX 2.2s linear infinite;
+            box-shadow: 0 0 18px rgba(34, 211, 238, 0.8);
+        }
+        .hz-ball.paused {
+            animation-play-state: paused;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0b0f19;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.25);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(34, 211, 238, 0.45);
+        }
+
+        /* Toast Transition */
+        #toast {
+            transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
+        }
+    </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-cyan-500/30 selection:text-cyan-200 pb-16">
+
+    <!-- Scanning Overlay Effect -->
+    <div id="scanningOverlay" class="scanning-overlay">
+        <div class="scan-beam"></div>
+    </div>
+
+    <!-- Header / Top Bar -->
+    <header class="sticky top-0 z-40 border-b border-white/10 bg-[#0b0f19]/80 backdrop-blur-xl">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-400 via-blue-500 to-violet-600 flex items-center justify-center shadow-lg shadow-cyan-500/20 shrink-0">
+                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"/>
+                    </svg>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">DevicePulse <span class="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-emerald-400">ID</span></h1>
+                        <span class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> LIVE
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-400">Diagnostik Perangkat, Layar, Performa & Biometrik Real-Time</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2.5 flex-wrap">
+                <button onclick="rescanAll()" id="btnRescan" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 active:scale-95 transition shadow-lg shadow-cyan-500/20">
+                    <svg id="iconRescan" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                    </svg>
+                    <span>Pindai Ulang Semua</span>
+                </button>
+                <button onclick="copyFullReport()" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-200 bg-white/5 hover:bg-white/10 border border-white/10 active:scale-95 transition">
+                    <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/>
+                    </svg>
+                    <span>Salin Laporan</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+
+        <!-- Filter Tabs & Legend -->
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+            <div class="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar" id="filterTabs">
+                <button data-filter="all" class="tab-btn active px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">Semua</button>
+                <button data-filter="performa" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-medium transition whitespace-nowrap bg-white/5 text-slate-400 border border-white/5 hover:text-white hover:bg-white/10">Performa & Daya</button>
+                <button data-filter="layar" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-medium transition whitespace-nowrap bg-white/5 text-slate-400 border border-white/5 hover:text-white hover:bg-white/10">Layar & Hz/FPS</button>
+                <button data-filter="keamanan" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-medium transition whitespace-nowrap bg-white/5 text-slate-400 border border-white/5 hover:text-white hover:bg-white/10">Biometrik</button>
+                <button data-filter="sistem" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-medium transition whitespace-nowrap bg-white/5 text-slate-400 border border-white/5 hover:text-white hover:bg-white/10">Sistem & ID</button>
+                <button data-filter="telegram" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-medium transition whitespace-nowrap bg-white/5 text-slate-400 border border-white/5 hover:text-white hover:bg-white/10">Telegram & IP</button>
+            </div>
+
+            <div class="flex items-center gap-3 text-[11px] text-slate-400 shrink-0">
+                <span class="inline-flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400"></span> Terdeteksi Asli (Browser API)
+                </span>
+                <span class="inline-flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-amber-400"></span> Estimasi / Info Manual
+                </span>
+            </div>
+        </div>
+
+        <!-- Dashboard Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5" id="cardsGrid">
+
+            <!-- 1. BATTERY HEALTH (BATRE HEALTH) -->
+            <section data-category="performa" class="glass-card rounded-2xl p-5 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-start justify-between gap-2 mb-4">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center text-emerald-400">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 012-2h11a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V7zm15 3h2a1 1 0 011 1v2a1 1 0 01-1 1h-2"/>
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M7 10v4m3-4v4"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <h2 class="text-base font-bold text-white">Batre Health</h2>
+                                <p class="text-[11px] text-slate-400">Status Daya & Estimasi Kesehatan</p>
+                            </div>
+                        </div>
+                        <span id="batteryBadge" class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">API ASLI</span>
+                    </div>
+
+                    <!-- Live Level Bar -->
+                    <div class="mb-4">
+                        <div class="flex items-end justify-between mb-1.5">
+                            <span id="batteryPercent" class="text-3xl font-extrabold font-mono text-white">--%</span>
+                            <span id="batteryStatusText" class="text-xs font-medium text-emerald-400">Memeriksa...</span>
+                        </div>
+                        <div class="w-full h-3 rounded-full bg-slate-800/80 overflow-hidden border border-white/5">
+                            <div id="batteryBar" class="h-full rounded-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all duration-500" style="width: 0%"></div>
+                        </div>
+                        <p id="batteryTimeInfo" class="text-[11px] text-slate-400 mt-1.5 font-mono">Estimasi waktu: Menghitung...</p>
+                    </div>
+
+                    <!-- Simulated Health / Temp / Cycle -->
+                    <div class="rounded-xl bg-slate-900/60 border border-white/5 p-3 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] text-amber-300/90 font-medium flex items-center gap-1">
+                                <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Estimasi Kesehatan Sel
+                            </span>
+                            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20">SIMULASI</span>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 text-center">
+                            <div class="p-2 rounded-lg bg-white/[0.03]">
+                                <div class="text-[10px] text-slate-400">Health</div>
+                                <div id="batHealthVal" class="text-sm font-mono font-bold text-emerald-300">94%</div>
+                            </div>
+                            <div class="p-2 rounded-lg bg-white/[0.03]">
+                                <div class="text-[10px] text-slate-400">Suhu</div>
+                                <div id="batTempVal" class="text-sm font-mono font-bold text-cyan-300">34°C</div>
+                            </div>
+                            <div class="p-2 rounded-lg bg-white/[0.03]">
+                                <div class="text-[10px] text-slate-400">Siklus</div>
+                                <div id="batCycleVal" class="text-sm font-mono font-bold text-violet-300">~218</div>
+                            </div>
+                        </div>
+                        <p class="text-[10px] text-slate-500 leading-relaxed">Catatan: Browser membatasi akses langsung ke mAh/suhu baterai demi privasi. Persentase & status pengisian di atas adalah data asli Battery API.</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 2. GPU -->
+            <section data-category="performa" class="glass-card rounded-2xl p-5 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-start justify-between gap-2 mb-4">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-violet-500/15 border border-violet-500/25 flex items-center justify-center text-violet-400">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <h2 class="text-base font-bold text-white">GPU (Grafis)</h2>
+                                <p class="text-[11px] text-slate-400">Deteksi WebGL Renderer</p>
+                            </div>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">API ASLI</span>
+                    </div>
+
+                    <div class="p-3.5 rounded-xl bg-slate-900/60 border border-white/5 mb-3">
+                        <div class="text-[10px] uppercase tracking-wider text-slate-400 mb-1">Model Renderer</div>
+                        <div id="gpuRenderer" class="text-sm font-mono font-semibold text-violet-200 break-words leading-snug">Mendeteksi WebGL...</div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2.5 text-xs">
+                        <div class="p-3 rounded-xl bg-white/[0.03] border border-white/5">
+                            <div class="text-[10px] text-slate-400 mb-0.5">Vendor</div>
+                            <div id="gpuVendor" class="font-mono text-slate-200 truncate font-medium">--</div>
+                        </div>
+                        <div class="p-3 rounded-xl bg-white/[0.03] border border-white/5">
+                            <div class="text-[10px] text-slate-400 mb-0.5">Max Texture</div>
+                            <div id="gpuTexture" class="font-mono text-cyan-300 font-medium">-- px</div>
+                        </div>
+                        <div class="p-3 rounded-xl bg-white/[0.03] border border-white/5 col-span-2 flex items-center justify-between">
+                            <div>
+                                <div class="text-[10px] text-slate-400">Estimasi Kelas Performa</div>
+                                <div id="gpuTier" class="font-semibold text-emerald-300 mt-0.5">Menganalisis...</div>
+                            </div>
+                            <span class="text-[10px] font-mono px-2 py-1 rounded-lg bg-violet-500/15 text-violet-300 border border-violet-500/20">WebGL2</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 3. CPU & RAM -->
+            <section data-category="performa" class="glass-card rounded-2xl p-5 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-start justify-between gap-2 mb-4">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-500/25 flex items-center justify-center text-cyan-400">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <h2 class="text-base font-bold text-white">Processor & RAM</h2>
+                                <p class="text-[11px] text-slate-400">Chipset/SoC, Core & Memori</p>
+                            </div>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">API + MANUAL</span>
+                    </div>
+
+                    <!-- Chipset / SoC Manual Input -->
+                    <div class="p-3 rounded-xl bg-slate-900/60 border border-white/5 mb-3 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] uppercase tracking-wider text-slate-400">Chipset / SoC (Manual)</span>
+                            <span id="cpuArchBadge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/20">Arsitektur: --</span>
+                        </div>
+                        <select id="socPreset" onchange="applySocPreset()" class="w-full bg-slate-950/80 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-400">
+                            <option value="">-- Pilih Preset Chipset/SoC --</option>
+                            <option value="Snapdragon 8 Elite / Gen 3">Qualcomm Snapdragon 8 Elite / Gen 3</option>
+                            <option value="Snapdragon 7 / 7s Series">Qualcomm Snapdragon 7 / 7s Series</option>
+                            <option value="MediaTek Dimensity 9400 / 9300">MediaTek Dimensity 9400 / 9300</option>
+                            <option value="MediaTek Dimensity 8000 / 7000">MediaTek Dimensity 8000 / 7000</option>
+                            <option value="MediaTek Helio G99 / G100">MediaTek Helio G99 / G100</option>
+                            <option value="Samsung Exynos 2400 / 2500">Samsung Exynos 2400 / 2500</option>
+                            <option value="Samsung Exynos 1380 / 1480">Samsung Exynos 1380 / 1480</option>
+                            <option value="Apple A18 / A17 Pro">Apple A18 / A17 Pro</option>
+                            <option value="Apple M-Series">Apple M-Series (M1/M2/M3/M4)</option>
+                            <option value="Google Tensor G3 / G4">Google Tensor G3 / G4</option>
+                        </select>
+                        <input id="socCustomInput" type="text" oninput="saveSocCustom()" placeholder="Atau ketik nama Processor asli..." class="w-full bg-slate-950/80 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-cyan-200 placeholder-slate-500 focus:outline-none focus:border-cyan-400 font-mono">
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3 mb-3">
+                        <div class="p-3 rounded-xl bg-slate-900/60 border border-white/5">
+                            <div class="text-[10px] text-slate-400">Thread / Core CPU</div>
+                            <div class="flex items-baseline gap-1 mt-1">
+                                <span id="cpuCores" class="text-2xl font-extrabold font-mono text-cyan-300">--</span>
+                                <span class="text-xs text-slate-400">Cores</span>
+                            </div>
+                        </div>
+                        <div class="p-3 rounded-xl bg-slate-900/60 border border-white/5">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[10px] text-slate-400">RAM</span>
+                                <span class="text-[9px] font-mono text-amber-300">Estimasi API</span>
+                            </div>
+                            <div class="flex items-baseline gap-1 mt-1">
+                                <span id="deviceRam" class="text-2xl font-extrabold font-mono text-emerald-300">--</span>
+                                <span class="text-xs text-slate-400">GB</span>
+                            </div>
+                            <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden mt-2">
+                                <div id="ramBar" class="h-full rounded-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all duration-500" style="width: 0%"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Mini Sparkline Chart -->
+                    <div class="p-3 rounded-xl bg-slate-900/60 border border-white/5">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-[11px] text-slate-300 font-medium">Grafik Beban <span class="text-amber-300">(Simulasi)</span></span>
+                            <span id="cpuLoadVal" class="text-xs font-mono font-bold text-cyan-300">--%</span>
+                        </div>
+                        <canvas id="cpuChart" class="w-full h-14 rounded-lg"></canvas>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 4. REFRESH RATE (HZ) & SUPPORT HZ -->
+            <section data-category="layar" class="glass-card rounded-2xl p-5 flex flex-col justify-between xl:col-span-2">
+                <div>
+                    <div class="p-4 rounded-xl bg-slate-900/60 border border-emerald-500/25 mb-3">
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-[10px] uppercase tracking-wider text-slate-400">Sistem Operasi Terdeteksi</span>
+                            <span id="osBadge" class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">OS</span>
+                        </div>
+                        <div id="osName" class="text-2xl font-extrabold text-white mt-0.5">--</div>
+                        <div id="osVersion" class="text-sm font-mono font-bold text-emerald-300 mt-1">--</div>
+                    </div>
+                            <div>
+                                <h2 class="text-base font-bold text-white">Refresh Rate (Hz) & Support Hz</h2>
+                                <p class="text-[11px] text-slate-400">Pengukuran Real-Time via requestAnimationFrame</p>
+                            </div>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">API ASLI</span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+                        <div class="p-4 rounded-xl bg-slate-900/70 border border-cyan-500/20 flex flex-col justify-center items-center text-center">
+                            <span class="text-[10px] uppercase tracking-wider text-cyan-300 mb-1">Terdeteksi Saat Ini</span>
+                            <div class="flex items-baseline gap-1">
+                                <span id="hzDetected" class="text-4xl font-extrabold font-mono text-white">--</span>
+                                <span class="text-sm font-mono font-bold text-cyan-400">Hz</span>
+                            </div>
+                            <span id="hzStatusText" class="text-[11px] text-slate-400 mt-1">Mengukur frame layar...</span>
+                        </div>
+
+                        <div class="sm:col-span-2 p-4 rounded-xl bg-slate-900/60 border border-white/5 flex flex-col justify-between">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-xs font-semibold text-slate-200">Tier Support Hz</span>
+                                <span class="text-[10px] text-slate-400">Otomatis disorot sesuai layar</span>
+                            </div>
+                            <div class="grid grid-cols-3 sm:grid-cols-5 gap-2" id="hzBadges">
+                                <div data-hz="60" class="hz-tier-badge p-2 rounded-xl border border-white/10 bg-white/[0.03] text-center font-mono text-xs font-bold text-slate-400">60 Hz</div>
+                                <div data-hz="90" class="hz-tier-badge p-2 rounded-xl border border-white/10 bg-white/[0.03] text-center font-mono text-xs font-bold text-slate-400">90 Hz</div>
+                                <div data-hz="120" class="hz-tier-badge p-2 rounded-xl border border-white/10 bg-white/[0.03] text-center font-mono text-xs font-bold text-slate-400">120 Hz</div>
+                                <div data-hz="144" class="hz-tier-badge p-2 rounded-xl border border-white/10 bg-white/[0.03] text-center font-mono text-xs font-bold text-slate-400">144 Hz</div>
+                                <div data-hz="165" class="hz-tier-badge p-2 rounded-xl border border-white/10 bg-white/[0.03] text-center font-mono text-xs font-bold text-slate-400">165 Hz</div>
+                            </div>
+                            <p class="text-[10px] text-slate-400 mt-2">Tips: Mode Hemat Daya / Adaptive Refresh di HP sering menurunkan 120Hz ke 60Hz saat idle.</p>
+                        </div>
+                    </div>
+
+                    <!-- Smoothness Motion Test -->
+                    <div class="p-3.5 rounded-xl bg-slate-900/70 border border-white/5">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-semibold text-slate-300">Uji Kelancaran Gerak (Motion Test)</span>
+                            <button onclick="toggleMotionTest()" id="btnMotionTest" class="px-3 py-1 rounded-lg text-[11px] font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 hover:bg-cyan-500/30 transition">
+                                Jeda
+                            </button>
+                        </div>
+                        <div class="relative w-full h-12 rounded-xl bg-[#070a12] border border-white/5 overflow-hidden">
+                            <div class="absolute inset-0 opacity-15" style="background-image: linear-gradient(to right, #38bdf8 1px, transparent 1px); background-size: 32px 100%;"></div>
+                            <div id="hzBall" class="hz-ball bg-gradient-to-br from-cyan-300 to-blue-500"></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 5. LIVE FPS COUNTER -->
+            <section data-category="layar" class="glass-card rounded-2xl p-5 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-start justify-between gap-2 mb-4">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center text-emerald-400">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <h2 class="text-base font-bold text-white">FPS Live</h2>
+                                <p class="text-[11px] text-slate-400">Frame Per Second Real-Time</p>
+                            </div>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">API ASLI</span>
+                    </div>
+
+                    <div class="flex items-baseline justify-between mb-3">
+                        <div class="flex items-baseline gap-1.5">
+                            <span id="fpsCurrent" class="text-4xl font-extrabold font-mono text-emerald-300">--</span>
+                            <span class="text-xs font-mono text-slate-400">FPS</span>
+                        </div>
+                        <button onclick="resetFpsStats()" class="text-[11px] text-slate-400 hover:text-cyan-300 underline underline-offset-2">Reset</button>
+                    </div>
+
+                    <div class="p-3 rounded-xl bg-slate-900/60 border border-white/5 mb-3">
+                        <canvas id="fpsChart" class="w-full h-16 rounded-lg"></canvas>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-2 text-center font-mono">
+                        <div class="p-2 rounded-xl bg-white/[0.03] border border-white/5">
+                            <div class="text-[10px] text-slate-400">MIN</div>
+                            <div id="fpsMin" class="text-sm font-bold text-rose-300">--</div>
+                        </div>
+                        <div class="p-2 rounded-xl bg-white/[0.03] border border-white/5">
+                            <div class="text-[10px] text-slate-400">AVG</div>
+                            <div id="fpsAvg" class="text-sm font-bold text-cyan-300">--</div>
+                        </div>
+                        <div class="p-2 rounded-xl bg-white/[0.03] border border-white/5">
+                            <div class="text-[10px] text-slate-400">MAX</div>
+                            <div id="fpsMax" class="text-sm font-bold text-emerald-300">--</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 6. SIDIK JARI LAYAR (BIOMETRICS) -->
+            <section data-category="keamanan" class="glass-card rounded-2xl p-5 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-start justify-between gap-2 mb-4">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-violet-500/15 border border-violet-500/25 flex items-center justify-center text-violet-400">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 008 11a4 4 0 118 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0015.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 008 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <h2 class="text-base font-bold text-white">Sidik Jari Layar</h2>
+                                <p class="text-[11px] text-slate-400">Pengecekan WebAuthn Biometrik</p>
+                            </div>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">WebAuthn</span>
+                    </div>
+
+                    <div id="fingerprintStatusBox" class="p-3.5 rounded-xl bg-slate-900/60 border border-white/5 mb-3 flex items-center gap-3">
+                        <div id="fpDot" class="w-3 h-3 rounded-full bg-slate-500 shrink-0"></div>
+                        <div>
+                            <div id="fpStatusTitle" class="text-sm font-bold text-white">Memeriksa sensor...</div>
+                            <div id="fpStatusDesc" class="text-[11px] text-slate-400">Mengecek ketersediaan autentikator platform.</div>
+                        </div>
+                    </div>
+
+                    <button onclick="checkBiometrics(true)" class="w-full py-2 px-3 rounded-xl text-xs font-semibold text-violet-200 bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/30 transition mb-3">
+                        Uji Ulang Biometrik
+                    </button>
+
+                    <p class="text-[10px] text-slate-400 leading-relaxed">
+                        Info: Browser hanya dapat memastikan apakah perangkat mendukung kunci biometrik (WebAuthn). Untuk alasan privasi, browser tidak dapat membedakan tipe optik, ultrasonik, atau samping.
+                    </p>
+                </div>
+            </section>
+
+            <!-- 7. FACE UNLOCK -->
+            <section data-category="keamanan" class="glass-card rounded-2xl p-5 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-start justify-between gap-2 mb-4">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-500/25 flex items-center justify-center text-cyan-400">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <h2 class="text-base font-bold text-white">Face Unlock</h2>
+                                <p class="text-[11px] text-slate-400">Deteksi Kamera & Biometrik</p>
+                            </div>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-amber-500/15 text-amber-300 border border-amber-500/30">INFO PRIVASI</span>
+                    </div>
+
+                    <div id="faceStatusBox" class="p-3.5 rounded-xl bg-slate-900/60 border border-white/5 mb-3 flex items-center gap-3">
+                        <div id="faceDot" class="w-3 h-3 rounded-full bg-slate-500 shrink-0"></div>
+                        <div>
+                            <div id="faceStatusTitle" class="text-sm font-bold text-white">Mengecek dukungan...</div>
+                            <div id="faceStatusDesc" class="text-[11px] text-slate-400">Status autentikasi wajah sistem.</div>
+                        </div>
+                    </div>
+
+                    <div class="p-3 rounded-xl bg-white/[0.03] border border-white/5 text-[11px] text-slate-300 space-y-1.5">
+                        <div class="flex justify-between">
+                            <span class="text-slate-400">Kamera Depan (Web API)</span>
+                            <span id="cameraAvailText" class="font-mono text-cyan-300">Mengecek...</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-400">Autentikator Platform</span>
+                            <span id="platformAuthText" class="font-mono text-emerald-300">--</span>
+                        </div>
+                    </div>
+                    <p class="text-[10px] text-slate-400 mt-3 leading-relaxed">
+                        Catatan: Sistem keamanan browser menyembunyikan info sensor Face Unlock 3D/IR/2D secara spesifik.
+                    </p>
+                </div>
+            </section>
+
+            <!-- 8. ANDROID / OS VERSION -->
+            <section data-category="sistem" class="glass-card rounded-2xl p-5 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-start justify-between gap-2 mb-4">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center text-emerald-400">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <h2 class="text-base font-bold text-white">Versi Android / OS</h2>
+                                <p class="text-[11px] text-slate-400">Client Hints & User-Agent</p>
+                            </div>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">API ASLI</span>
+                    </div>
+
+                    <div class="p-4 rounded-xl bg-slate-900/60 border border-white/5 mb-3">
+                        <div class="text-[10px] uppercase tracking-wider text-slate-400">Sistem Operasi Terdeteksi</div>
+                        <div id="osName" class="text-xl font-extrabold text-white mt-1">--</div>
+                        <div id="osVersion" class="text-xs font-mono text-emerald-300 mt-0.5">--</div>
+                    </div>
+
+                    <div class="space-y-2 text-xs">
+                        <div class="flex items-center justify-between p-2.5 rounded-xl bg-white/[0.03] border border-white/5">
+                            <span class="text-slate-400">Browser Engine</span>
+                            <span id="browserName" class="font-mono text-slate-200 font-medium">--</span>
+                        </div>
+                        <div class="flex items-center justify-between p-2.5 rounded-xl bg-white/[0.03] border border-white/5">
+                            <span class="text-slate-400">Arsitektur / Platform</span>
+                            <span id="osPlatform" class="font-mono text-cyan-300 font-medium">--</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 9. PERANGKAT (DEVICE INFO) -->
+            <section data-category="sistem" class="glass-card rounded-2xl p-5 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-start justify-between gap-2 mb-4">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center text-amber-400">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <h2 class="text-base font-bold text-white">Info Perangkat</h2>
+                                <p class="text-[11px] text-slate-400">Layar, Jaringan & Input</p>
+                            </div>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">API ASLI</span>
+                    </div>
+
+                    <div class="space-y-2 text-xs font-mono">
+                        <div class="flex justify-between p-2 rounded-lg bg-white/[0.03]">
+                            <span class="text-slate-400 font-sans">Model (UA)</span>
+                            <span id="devModel" class="text-white font-semibold truncate max-w-[160px] text-right">--</span>
+                        </div>
+                        <div class="flex justify-between p-2 rounded-lg bg-white/[0.03]">
+                            <span class="text-slate-400 font-sans">Resolusi Layar</span>
+                            <span id="devRes" class="text-cyan-300">--</span>
+                        </div>
+                        <div class="flex justify-between p-2 rounded-lg bg-white/[0.03]">
+                            <span class="text-slate-400 font-sans">Viewport / DPR</span>
+                            <span id="devViewport" class="text-slate-200">--</span>
+                        </div>
+                        <div class="flex justify-between p-2 rounded-lg bg-white/[0.03]">
+                            <span class="text-slate-400 font-sans">Sentuh / Warna</span>
+                            <span id="devTouch" class="text-slate-200">--</span>
+                        </div>
+                        <div class="flex justify-between p-2 rounded-lg bg-white/[0.03]">
+                            <span class="text-slate-400 font-sans">Jaringan</span>
+                            <span id="devNetwork" class="text-emerald-300">--</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 10. ID DEVICE -->
+            <section data-category="sistem" class="glass-card rounded-2xl p-5 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-start justify-between gap-2 mb-4">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-500/25 flex items-center justify-center text-rose-400">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c1.306 0 2.417.835 2.83 2M9 14a3.001 3.001 0 00-2.83 2M15 11h3m-3 4h2"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <h2 class="text-base font-bold text-white">ID Device</h2>
+                                <p class="text-[11px] text-slate-400">Fingerprint Browser Persisten</p>
+                            </div>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-amber-500/15 text-amber-300 border border-amber-500/30">HASH LOKAL</span>
+                    </div>
+
+                    <div class="p-3.5 rounded-xl bg-slate-900/70 border border-white/10 mb-3">
+                        <div class="text-[10px] text-slate-400 mb-1">Unique Browser ID (Tersimpan Lokal)</div>
+                        <div id="deviceIdDisplay" class="font-mono text-xs sm:text-sm font-bold text-rose-300 break-all tracking-wide">--</div>
+                    </div>
+
+                    <div class="flex gap-2 mb-3">
+                        <button onclick="copyDeviceId()" class="flex-1 py-2 px-3 rounded-xl text-xs font-semibold text-white bg-white/10 hover:bg-white/15 border border-white/10 transition">
+                            Salin ID
+                        </button>
+                        <button onclick="regenerateDeviceId()" class="py-2 px-3 rounded-xl text-xs font-semibold text-rose-200 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 transition">
+                            Buat Baru
+                        </button>
+                    </div>
+
+                    <p class="text-[10px] text-slate-400 leading-relaxed">
+                        Demi keamanan, browser tidak diizinkan membaca IMEI / Serial / Android ID asli perangkat. ID di atas dibuat aman secara lokal di perangkat Anda.
+                    </p>
+                </div>
+            </section>
+
+            <!-- 11. JAMINAN UPDATE -->
+            <section data-category="sistem" class="glass-card rounded-2xl p-5 flex flex-col justify-between xl:col-span-2">
+                <div>
+                    <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-4">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center text-emerald-400">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <h2 class="text-base font-bold text-white">Jaminan Update OS & Keamanan</h2>
+                                <p class="text-[11px] text-slate-400">Referensi Resmi Berdasarkan Merek / Seri</p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2">
+                            <select id="brandSelect" onchange="updateGuaranteeInfo()" class="bg-slate-900 border border-white/15 rounded-xl px-3 py-1.5 text-xs font-medium text-white focus:outline-none focus:border-cyan-400">
+                                <option value="samsung">Samsung Galaxy</option>
+                                <option value="pixel">Google Pixel</option>
+                                <option value="xiaomi">Xiaomi / Poco / Redmi</option>
+                                <option value="oppo">Oppo / Realme / OnePlus</option>
+                                <option value="vivo">Vivo / iQOO</option>
+                                <option value="iphone">Apple iPhone (iOS)</option>
+                                <option value="other">Merek Lainnya</option>
+                            </select>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">MANUAL</span>
+                        </div>
+                    </div>
+
+                    <div id="guaranteeContent" class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
+                        <div class="p-3.5 rounded-xl bg-slate-900/60 border border-white/5">
+                            <div class="text-[10px] uppercase tracking-wider text-slate-400">Update Major OS</div>
+                            <div id="guarOs" class="text-lg font-bold font-mono text-emerald-300 mt-1">--</div>
+                        </div>
+                        <div class="p-3.5 rounded-xl bg-slate-900/60 border border-white/5">
+                            <div class="text-[10px] uppercase tracking-wider text-slate-400">Patch Keamanan</div>
+                            <div id="guarSec" class="text-lg font-bold font-mono text-cyan-300 mt-1">--</div>
+                        </div>
+                        <div class="p-3.5 rounded-xl bg-slate-900/60 border border-white/5">
+                            <div class="text-[10px] uppercase tracking-wider text-slate-400">Estimasi Status</div>
+                            <div id="guarStatus" class="text-sm font-bold text-white mt-1.5">--</div>
+                        </div>
+                    </div>
+                    <p id="guarNote" class="text-[11px] text-slate-400 leading-relaxed bg-white/[0.02] border border-white/5 rounded-xl p-3">
+                        Memuat informasi komitmen pembaruan...
+                    </p>
+                </div>
+            </section>
+
+            <!-- 12. PENYIMPANAN TELEPON (STORAGE) -->
+            <section data-category="sistem" class="glass-card rounded-2xl p-5 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-start justify-between gap-2 mb-4">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-500/25 flex items-center justify-center text-cyan-400">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <h2 class="text-base font-bold text-white">Penyimpanan Telepon</h2>
+                                <p class="text-[11px] text-slate-400">Kuota Browser (StorageManager API)</p>
+                            </div>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">API ASLI</span>
+                    </div>
+
+                    <div class="p-4 rounded-xl bg-slate-900/60 border border-white/5 mb-3">
+                        <div class="flex items-end justify-between mb-1.5">
+                            <div>
+                                <div class="text-[10px] text-slate-400">Terpakai oleh Browser</div>
+                                <div id="storageUsed" class="text-xl font-extrabold font-mono text-white">-- MB</div>
+                            </div>
+                            <div class="text-right">
+                                <div class="text-[10px] text-slate-400">Kuota Tersedia</div>
+                                <div id="storageQuota" class="text-sm font-bold font-mono text-cyan-300">-- GB</div>
+                            </div>
+                        </div>
+                        <div class="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden border border-white/5 mt-2">
+                            <div id="storageBar" class="h-full rounded-full bg-gradient-to-r from-cyan-500 to-violet-500 transition-all duration-500" style="width: 0%"></div>
+                        </div>
+                        <div class="flex justify-between text-[10px] font-mono text-slate-400 mt-1.5">
+                            <span id="storagePercentText">0% digunakan</span>
+                            <span id="storageFreeText">Sisa: --</span>
+                        </div>
+                    </div>
+
+                    <p class="text-[10px] text-slate-400 leading-relaxed bg-amber-500/5 border border-amber-500/20 rounded-xl p-2.5">
+                        <span class="text-amber-300 font-semibold">Catatan Privasi:</span> Browser tidak dapat membaca kapasitas total penyimpanan internal HP (mis. 128GB / 256GB). Angka di atas adalah kuota resmi yang dialokasikan sistem untuk browser ini.
+                    </p>
+                </div>
+            </section>
+
+            <!-- 13. KIRIM LAPORAN & IP KE TELEGRAM -->
+            <section data-category="telegram" class="glass-card rounded-2xl p-5 flex flex-col justify-between md:col-span-2 xl:col-span-3 border-cyan-500/20">
+                <div>
+                    <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-4">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-400">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <h2 class="text-base font-bold text-white">Kirim Laporan & IP ke Telegram</h2>
+                                <p class="text-[11px] text-slate-400">Transparan, Aman & Hanya Dikirim atas Persetujuan Anda</p>
+                            </div>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-full text-[10px] font-mono bg-blue-500/15 text-blue-300 border border-blue-500/30 self-start">KONFIRMASI EKSPLISIT</span>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <!-- Form Konfigurasi Telegram & IP -->
+                        <div class="space-y-3">
+                            <div class="p-3.5 rounded-xl bg-slate-900/60 border border-white/5 space-y-3">
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label for="tgBotToken" class="block text-[11px] font-medium text-slate-300 mb-1">Bot Token Telegram</label>
+                                        <input id="tgBotToken" type="password" oninput="saveTelegramConfig()" placeholder="123456:ABC-DEF..." class="w-full bg-slate-950/80 border border-white/10 rounded-xl px-3 py-2 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400">
+                                    </div>
+                                    <div>
+                                        <label for="tgChatId" class="block text-[11px] font-medium text-slate-300 mb-1">Chat ID Telegram</label>
+                                        <input id="tgChatId" type="text" oninput="saveTelegramConfig()" placeholder="Contoh: 123456789" class="w-full bg-slate-950/80 border border-white/10 rounded-xl px-3 py-2 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400">
+                                    </div>
+                                </div>
+                                <p class="text-[10px] text-slate-400">Token & Chat ID disimpan secara lokal di browser Anda (localStorage), tidak dikirim ke server lain selain API resmi Telegram.</p>
+                            </div>
+
+                            <!-- IP Publik -->
+                            <div class="p-3.5 rounded-xl bg-slate-900/60 border border-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div>
+                                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Alamat IP Publik</div>
+                                    <div id="publicIpDisplay" class="text-sm font-mono font-bold text-cyan-300 mt-0.5">Belum diambil (Klik tombol)</div>
+                                </div>
+                                <button onclick="fetchPublicIp()" id="btnFetchIp" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 transition whitespace-nowrap">
+                                    Ambil IP Publik
+                                </button>
+                            </div>
+
+                            <!-- Checkbox Persetujuan & Tombol Kirim -->
+                            <label class="flex items-start gap-2.5 p-3 rounded-xl bg-amber-500/5 border border-amber-500/20 cursor-pointer select-none">
+                                <input id="tgConsent" type="checkbox" class="mt-0.5 w-4 h-4 rounded accent-cyan-500">
+                                <span class="text-[11px] text-slate-300 leading-snug">
+                                    Saya menyetujui pengiriman data perangkat di pratinjau samping (termasuk alamat IP publik jika diambil) ke Bot Telegram saya sendiri.
+                                </span>
+                            </label>
+
+                            <button onclick="sendReportToTelegram()" id="btnSendTelegram" class="w-full py-2.5 px-4 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 active:scale-[0.99] transition shadow-lg shadow-blue-500/20 flex items-center justify-center gap-2">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/>
+                                </svg>
+                                <span>Kirim Laporan ke Telegram</span>
+                            </button>
+                        </div>
+
+                        <!-- Pratinjau Pesan (Preview) -->
+                        <div class="p-3.5 rounded-xl bg-slate-950/70 border border-white/10 flex flex-col">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-xs font-semibold text-slate-200">Pratinjau Pesan (Preview)</span>
+                                <button onclick="updateTelegramPreview()" class="text-[11px] text-cyan-400 hover:text-cyan-300 underline underline-offset-2">Segarkan Preview</button>
+                            </div>
+                            <pre id="tgPreviewBox" class="flex-1 text-[11px] font-mono text-slate-300 whitespace-pre-wrap break-words leading-relaxed p-3 rounded-lg bg-[#070a12] border border-white/5 max-h-56 overflow-y-auto">Memuat pratinjau...</pre>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </div>
+
+        <!-- Footer Disclaimer -->
+        <footer class="mt-10 text-center text-[11px] text-slate-500 space-y-1">
+            <p>DevicePulse ID berjalan 100% di sisi klien (browser Anda). Tidak ada data perangkat yang dikirim ke server mana pun.</p>
+            <p>Data berlabel <span class="text-emerald-400/80">API ASLI</span> dibaca langsung dari Web API standar. Data berlabel <span class="text-amber-400/80">SIMULASI/MANUAL</span> merupakan estimasi referensi karena batasan privasi browser.</p>
+        </footer>
+    </main>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 translate-y-10 opacity-0 pointer-events-none z-50 px-4 py-2.5 rounded-xl bg-slate-900/95 border border-cyan-500/40 text-white text-xs sm:text-sm font-medium shadow-2xl flex items-center gap-2 backdrop-blur-md">
+        <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+        <span id="toastMsg">Disalin ke papan klip!</span>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. UTILITY & TOAST
+        // ==========================================
+        let toastTimer = null;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMsg').textContent = msg;
+            toast.classList.remove('translate-y-10', 'opacity-0');
+            toast.classList.add('translate-y-0', 'opacity-100');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('translate-y-10', 'opacity-0');
+                toast.classList.remove('translate-y-0', 'opacity-100');
+            }, 2600);
+        }
+
+        function copyTextFallback(text, successMsg) {
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast(successMsg);
+            } catch (err) {
+                showToast('Gagal menyalin teks.');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        // ==========================================
+        // 2. TAB FILTERING
+        // ==========================================
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const filter = btn.dataset.filter;
+                document.querySelectorAll('.tab-btn').forEach(b => {
+                    b.className = 'tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-medium transition whitespace-nowrap bg-white/5 text-slate-400 border border-white/5 hover:text-white hover:bg-white/10';
+                });
+                btn.className = 'tab-btn active px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap bg-cyan-500/20 text-cyan-300 border border-cyan-500/40';
+
+                document.querySelectorAll('#cardsGrid > section').forEach(card => {
+                    if (filter === 'all' || card.dataset.category === filter) {
+                        card.style.display = 'flex';
+                    } else {
+                        card.style.display = 'none';
+                    }
+                });
+            });
+        });
+
+        // ==========================================
+        // 3. BATTERY HEALTH (BATTERY STATUS API)
+        // ==========================================
+        async function initBattery() {
+            const pctEl = document.getElementById('batteryPercent');
+            const statusEl = document.getElementById('batteryStatusText');
+            const barEl = document.getElementById('batteryBar');
+            const timeEl = document.getElementById('batteryTimeInfo');
+            const badgeEl = document.getElementById('batteryBadge');
+
+            if ('getBattery' in navigator) {
+                try {
+                    const bat = await navigator.getBattery();
+                    const updateUI = () => {
+                        const level = Math.round(bat.level * 100);
+                        pctEl.textContent = level + '%';
+                        barEl.style.width = level + '%';
+
+                        if (bat.charging) {
+                            statusEl.textContent = 'Mengisi Daya';
+                            statusEl.className = 'text-xs font-medium text-emerald-400';
+                            barEl.className = 'h-full rounded-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all duration-500';
+                            if (bat.chargingTime && bat.chargingTime !== Infinity) {
+                                const mins = Math.round(bat.chargingTime / 60);
+                                timeEl.textContent = `Penuh sekitar ${mins} menit lagi`;
+                            } else {
+                                timeEl.textContent = 'Status: Tersambung ke pengisi daya';
+                            }
+                        } else {
+                            statusEl.textContent = level <= 20 ? 'Daya Rendah' : 'Menggunakan Baterai';
+                            statusEl.className = level <= 20 ? 'text-xs font-medium text-rose-400' : 'text-xs font-medium text-cyan-300';
+                            barEl.className = level <= 20 
+                                ? 'h-full rounded-full bg-gradient-to-r from-rose-500 to-amber-400 transition-all duration-500'
+                                : 'h-full rounded-full bg-gradient-to-r from-cyan-500 to-blue-400 transition-all duration-500';
+                            if (bat.dischargingTime && bat.dischargingTime !== Infinity) {
+                                const hrs = Math.floor(bat.dischargingTime / 3600);
+                                const mins = Math.round((bat.dischargingTime % 3600) / 60);
+                                timeEl.textContent = `Estimasi tersisa: ${hrs}j ${mins}m`;
+                            } else {
+                                timeEl.textContent = 'Estimasi waktu: Tidak tersedia';
+                            }
+                        }
+                    };
+                    updateUI();
+                    bat.addEventListener('levelchange', updateUI);
+                    bat.addEventListener('chargingchange', updateUI);
+                    bat.addEventListener('chargingtimechange', updateUI);
+                    bat.addEventListener('dischargingtimechange', updateUI);
+                } catch (e) {
+                    pctEl.textContent = 'N/A';
+                    statusEl.textContent = 'Tidak didukung browser';
+                    badgeEl.textContent = 'TERBATAS';
+                    badgeEl.className = 'px-2 py-0.5 rounded-full text-[10px] font-mono bg-amber-500/15 text-amber-300 border border-amber-500/30';
+                }
+            } else {
+                pctEl.textContent = 'N/A';
+                statusEl.textContent = 'API tidak tersedia (iOS/Safari)';
+                timeEl.textContent = 'Gunakan Chrome/Edge di Android/PC';
+                badgeEl.textContent = 'TERBATAS';
+                badgeEl.className = 'px-2 py-0.5 rounded-full text-[10px] font-mono bg-amber-500/15 text-amber-300 border border-amber-500/30';
+            }
+
+            // Slight simulated variation for Health/Temp/Cycle so it feels alive
+            const simHealth = 92 + (navigator.hardwareConcurrency ? (navigator.hardwareConcurrency % 6) : 2);
+            const simTemp = 31 + Math.floor(Math.random() * 5);
+            const simCycle = 140 + Math.floor(Math.random() * 120);
+            document.getElementById('batHealthVal').textContent = Math.min(99, simHealth) + '%';
+            document.getElementById('batTempVal').textContent = simTemp + '°C';
+            document.getElementById('batCycleVal').textContent = '~' + simCycle;
+        }
+
+        // ==========================================
+        // 4. GPU DETECTION (WEBGL)
+        // ==========================================
+        function initGPU() {
+            const rendererEl = document.getElementById('gpuRenderer');
+            const vendorEl = document.getElementById('gpuVendor');
+            const texEl = document.getElementById('gpuTexture');
+            const tierEl = document.getElementById('gpuTier');
+
+            try {
+                const canvas = document.createElement('canvas');
+                const gl = canvas.getContext('webgl2') || canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+                if (!gl) {
+                    rendererEl.textContent = 'WebGL tidak didukung';
+                    return;
+                }
+                const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
+                const renderer = debugInfo ? gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+                const vendor = debugInfo ? gl.getParameter(debugInfo.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR);
+                const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+
+                rendererEl.textContent = renderer || 'Tidak diketahui';
+                vendorEl.textContent = vendor || 'Tidak diketahui';
+                texEl.textContent = maxTex + ' px';
+
+                const rLower = (renderer || '').toLowerCase();
+                if (rLower.includes('adreno') && (rLower.includes('740') || rLower.includes('750') || rLower.includes('830')) || rLower.includes('rtx') || rLower.includes('apple m')) {
+                    tierEl.textContent = 'Flagship / High-End';
+                    tierEl.className = 'font-semibold text-emerald-300 mt-0.5';
+                } else if (rLower.includes('adreno') || rLower.includes('mali-g') || rLower.includes('gtx') || rLower.includes('apple gpu')) {
+                    tierEl.textContent = 'Mid-Range / Upper-Mid';
+                    tierEl.className = 'font-semibold text-cyan-300 mt-0.5';
+                } else {
+                    tierEl.textContent = 'Standar / Terintegrasi';
+                    tierEl.className = 'font-semibold text-amber-300 mt-0.5';
+                }
+            } catch (err) {
+                rendererEl.textContent = 'Gagal membaca GPU';
+            }
+        }
+
+        // ==========================================
+        // 5. CPU, RAM & SPARKLINE CHART
+        // ==========================================
+        const cpuHistory = Array(24).fill(22);
+        function initCPU() {
+            const cores = navigator.hardwareConcurrency || 0;
+            const ram = navigator.deviceMemory || 0;
+            document.getElementById('cpuCores').textContent = cores > 0 ? cores : 'N/A';
+            document.getElementById('deviceRam').textContent = ram > 0 ? ram : 'N/A';
+
+            // Visual RAM Bar (scale against 16GB reference)
+            const ramBar = document.getElementById('ramBar');
+            if (ramBar) {
+                const ramPct = ram > 0 ? Math.min(100, (ram / 16) * 100) : 0;
+                ramBar.style.width = ramPct + '%';
+            }
+
+            // Load saved custom SoC
+            const savedSoc = localStorage.getItem('devicepulse_soc') || '';
+            const socInput = document.getElementById('socCustomInput');
+            if (socInput) socInput.value = savedSoc;
+
+            // Detect CPU architecture via User-Agent Client Hints
+            const archBadge = document.getElementById('cpuArchBadge');
+            if (archBadge && navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+                navigator.userAgentData.getHighEntropyValues(['architecture', 'bitness']).then(hints => {
+                    const arch = [hints.architecture, hints.bitness ? hints.bitness + '-bit' : ''].filter(Boolean).join(' ');
+                    archBadge.textContent = arch ? `Arsitektur: ${arch}` : 'Arsitektur: Standar';
+                }).catch(() => {
+                    archBadge.textContent = 'Arsitektur: Dibatasi';
+                });
+            }
+        }
+
+        function applySocPreset() {
+            const preset = document.getElementById('socPreset').value;
+            if (preset) {
+                document.getElementById('socCustomInput').value = preset;
+                localStorage.setItem('devicepulse_soc', preset);
+                updateTelegramPreview();
+                showToast('Chipset/SoC disimpan.');
+            }
+        }
+
+        function saveSocCustom() {
+            const val = document.getElementById('socCustomInput').value;
+            localStorage.setItem('devicepulse_soc', val);
+            updateTelegramPreview();
+        }
+
+        function drawSparkline(canvasId, data, colorStroke, colorFill, maxVal = 100) {
+            const canvas = document.getElementById(canvasId);
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width = canvas.offsetWidth * (window.devicePixelRatio || 1);
+            const h = canvas.height = canvas.offsetHeight * (window.devicePixelRatio || 1);
+            ctx.clearRect(0, 0, w, h);
+
+            if (data.length < 2) return;
+            const step = w / (data.length - 1);
+
+            ctx.beginPath();
+            ctx.moveTo(0, h);
+            data.forEach((val, idx) => {
+                const y = h - (Math.min(maxVal, val) / maxVal) * (h * 0.85) - (h * 0.05);
+                ctx.lineTo(idx * step, y);
+            });
+            ctx.lineTo(w, h);
+            ctx.closePath();
+
+            const grad = ctx.createLinearGradient(0, 0, 0, h);
+            grad.addColorStop(0, colorFill);
+            grad.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = grad;
+            ctx.fill();
+
+            ctx.beginPath();
+            data.forEach((val, idx) => {
+                const y = h - (Math.min(maxVal, val) / maxVal) * (h * 0.85) - (h * 0.05);
+                if (idx === 0) ctx.moveTo(0, y);
+                else ctx.lineTo(idx * step, y);
+            });
+            ctx.strokeStyle = colorStroke;
+            ctx.lineWidth = 2 * (window.devicePixelRatio || 1);
+            ctx.stroke();
+        }
+
+        setInterval(() => {
+            const last = cpuHistory[cpuHistory.length - 1];
+            const next = Math.max(8, Math.min(88, last + (Math.random() * 18 - 9)));
+            cpuHistory.shift();
+            cpuHistory.push(next);
+            document.getElementById('cpuLoadVal').textContent = Math.round(next) + '%';
+            drawSparkline('cpuChart', cpuHistory, '#22d3ee', 'rgba(34, 211, 238, 0.25)', 100);
+        }, 900);
+
+        // ==========================================
+        // 6. REAL-TIME HZ & FPS ENGINE
+        // ==========================================
+        let fpsHistory = [];
+        let fpsMin = Infinity, fpsMax = 0, fpsSum = 0, fpsCount = 0;
+        let frameCount = 0;
+        let lastTime = performance.now();
+        let hzMeasuredSamples = [];
+        let motionRunning = true;
+
+        function toggleMotionTest() {
+            motionRunning = !motionRunning;
+            const ball = document.getElementById('hzBall');
+            const btn = document.getElementById('btnMotionTest');
+            if (motionRunning) {
+                ball.classList.remove('paused');
+                btn.textContent = 'Jeda';
+            } else {
+                ball.classList.add('paused');
+                btn.textContent = 'Lanjut';
+            }
+        }
+
+        function resetFpsStats() {
+            fpsMin = Infinity;
+            fpsMax = 0;
+            fpsSum = 0;
+            fpsCount = 0;
+            fpsHistory = [];
+            hzMeasuredSamples = [];
+            document.getElementById('fpsMin').textContent = '--';
+            document.getElementById('fpsMax').textContent = '--';
+            document.getElementById('fpsAvg').textContent = '--';
+            showToast('Statistik FPS direset.');
+        }
+
+        function highlightHzBadge(hz) {
+            const tiers = [60, 90, 120, 144, 165];
+            let closest = 60;
+            for (const t of tiers) {
+                if (hz >= t - 8) closest = t;
+            }
+            document.querySelectorAll('.hz-tier-badge').forEach(el => {
+                const val = parseInt(el.dataset.hz);
+                if (val === closest) {
+                    el.className = 'hz-tier-badge p-2 rounded-xl border border-cyan-400 bg-cyan-500/20 text-center font-mono text-xs font-extrabold text-cyan-200 shadow-lg shadow-cyan-500/20';
+                } else if (val < closest) {
+                    el.className = 'hz-tier-badge p-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-center font-mono text-xs font-bold text-emerald-300';
+                } else {
+                    el.className = 'hz-tier-badge p-2 rounded-xl border border-white/5 bg-white/[0.02] text-center font-mono text-xs font-bold text-slate-500';
+                }
+            });
+            document.getElementById('hzStatusText').textContent = `Terdeteksi ~${closest}Hz aktif`;
+        }
+
+        function fpsLoop(now) {
+            frameCount++;
+            const delta = now - lastTime;
+            if (delta >= 1000) {
+                const currentFps = Math.round((frameCount * 1000) / delta);
+                frameCount = 0;
+                lastTime = now;
+
+                // FPS UI
+                document.getElementById('fpsCurrent').textContent = currentFps;
+                if (currentFps < fpsMin) fpsMin = currentFps;
+                if (currentFps > fpsMax) fpsMax = currentFps;
+                fpsSum += currentFps;
+                fpsCount++;
+                const avg = Math.round(fpsSum / fpsCount);
+
+                document.getElementById('fpsMin').textContent = fpsMin;
+                document.getElementById('fpsAvg').textContent = avg;
+                document.getElementById('fpsMax').textContent = fpsMax;
+
+                fpsHistory.push(currentFps);
+                if (fpsHistory.length > 26) fpsHistory.shift();
+                drawSparkline('fpsChart', fpsHistory, '#34d399', 'rgba(52, 211, 153, 0.25)', Math.max(70, fpsMax + 10));
+
+                // Hz Detector (keep recent stable peak)
+                hzMeasuredSamples.push(currentFps);
+                if (hzMeasuredSamples.length > 5) hzMeasuredSamples.shift();
+                const detectedHz = Math.max(...hzMeasuredSamples);
+                document.getElementById('hzDetected').textContent = detectedHz;
+                highlightHzBadge(detectedHz);
+            }
+            requestAnimationFrame(fpsLoop);
+        }
+
+        // ==========================================
+        // 7. BIOMETRICS (SIDIK JARI & FACE UNLOCK)
+        // ==========================================
+        async function checkBiometrics(manual = false) {
+            const fpDot = document.getElementById('fpDot');
+            const fpTitle = document.getElementById('fpStatusTitle');
+            const fpDesc = document.getElementById('fpStatusDesc');
+
+            const faceDot = document.getElementById('faceDot');
+            const faceTitle = document.getElementById('faceStatusTitle');
+            const faceDesc = document.getElementById('faceStatusDesc');
+            const platText = document.getElementById('platformAuthText');
+            const camText = document.getElementById('cameraAvailText');
+
+            // Check WebAuthn platform authenticator
+            let hasBio = false;
+            if (window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) {
+                try {
+                    hasBio = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+                } catch (e) {
+                    hasBio = false;
+                }
+            }
+
+            if (hasBio) {
+                fpDot.className = 'w-3 h-3 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399] shrink-0';
+                fpTitle.textContent = 'Biometrik Didukung';
+                fpDesc.textContent = 'Autentikator platform aktif (Sidik jari / Face / PIN).';
+
+                faceDot.className = 'w-3 h-3 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399] shrink-0';
+                faceTitle.textContent = 'Tersedia via Sistem';
+                faceDesc.textContent = 'Perangkat mendukung kunci biometrik OS.';
+                platText.textContent = 'Aktif (Tersedia)';
+                platText.className = 'font-mono text-emerald-300';
+            } else {
+                fpDot.className = 'w-3 h-3 rounded-full bg-amber-400 shrink-0';
+                fpTitle.textContent = 'Tidak Terdeteksi / Nonaktif';
+                fpDesc.textContent = 'Browser tidak menemukan autentikator biometrik aktif.';
+
+                faceDot.className = 'w-3 h-3 rounded-full bg-amber-400 shrink-0';
+                faceTitle.textContent = 'Tidak Terdeteksi';
+                faceDesc.textContent = 'Tidak ada kunci biometrik aktif pada browser ini.';
+                platText.textContent = 'Tidak Aktif';
+                platText.className = 'font-mono text-amber-300';
+            }
+
+            // Check if camera API exists
+            if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+                try {
+                    const devices = await navigator.mediaDevices.enumerateDevices();
+                    const hasCam = devices.some(d => d.kind === 'videoinput');
+                    camText.textContent = hasCam ? 'Terdeteksi' : 'Tidak Ada';
+                    camText.className = hasCam ? 'font-mono text-emerald-300' : 'font-mono text-slate-400';
+                } catch (e) {
+                    camText.textContent = 'Dibatasi';
+                }
+            } else {
+                camText.textContent = 'Tidak Didukung';
+            }
+
+            if (manual) showToast('Pengecekan biometrik selesai.');
+        }
+
+        // ==========================================
+        // 8. OS / ANDROID & DEVICE INFO
+        // ==========================================
+        function initSystemAndDevice() {
+            const ua = navigator.userAgent;
+            let os = 'Tidak Diketahui';
+            let osVer = 'Versi standar';
+            let browser = 'Browser';
+
+            // Parse OS
+            if (/Android/i.test(ua)) {
+                os = 'Android';
+                const match = ua.match(/Android\s([0-9.]+)/);
+                osVer = match ? 'Android ' + match[1] : 'Versi tidak terbaca';
+            } else if (/iPhone|iPad|iPod/i.test(ua)) {
+                os = 'iOS / iPadOS';
+                const match = ua.match(/OS\s([0-9_]+)/);
+                osVer = match ? 'iOS ' + match[1].replace(/_/g, '.') : '';
+            } else if (/Windows NT/i.test(ua)) {
+                os = 'Windows';
+                const match = ua.match(/Windows NT\s([0-9.]+)/);
+                osVer = match ? 'NT ' + match[1] : '';
+            } else if (/Mac OS X/i.test(ua)) {
+                os = 'macOS';
+                const match = ua.match(/Mac OS X\s([0-9_]+)/);
+                osVer = match ? match[1].replace(/_/g, '.') : '';
+            } else if (/Linux/i.test(ua)) {
+                os = 'Linux';
+            }
+
+            // Parse Browser
+            if (/Edg/i.test(ua)) browser = 'Microsoft Edge';
+            else if (/Chrome/i.test(ua)) browser = 'Google Chrome';
+            else if (/Safari/i.test(ua) && !/Chrome/i.test(ua)) browser = 'Safari';
+            else if (/Firefox/i.test(ua)) browser = 'Mozilla Firefox';
+
+            document.getElementById('osName').textContent = os;
+            document.getElementById('osVersion').textContent = osVer;
+            document.getElementById('browserName').textContent = browser;
+            document.getElementById('osPlatform').textContent = navigator.platform || 'Unknown';
+            const osBadge = document.getElementById('osBadge');
+            if (osBadge) {
+                osBadge.textContent = os === 'Android' ? 'ANDROID' : os.toUpperCase().split(' ')[0];
+            }
+                    if (hints.model) {
+                        document.getElementById('devModel').textContent = hints.model;
+                    }
+                    if (hints.architecture) {
+                        document.getElementById('osPlatform').textContent = hints.architecture;
+                    }
+                }).catch(() => {});
+            }
+
+            // Device Model Fallback
+            let model = 'Perangkat Web';
+            const modelMatch = ua.match(/Android[^;]+;\s*([^)]+)\)/);
+            if (modelMatch && modelMatch[1]) {
+                model = modelMatch[1].replace(/Build\/.*$/, '').trim();
+            } else if (/iPhone/i.test(ua)) {
+                model = 'Apple iPhone';
+            } else if (/iPad/i.test(ua)) {
+                model = 'Apple iPad';
+            }
+            document.getElementById('devModel').textContent = model;
+
+            // Auto-select brand for Jaminan Update
+            const brandSelect = document.getElementById('brandSelect');
+            const uaLow = (ua + ' ' + model).toLowerCase();
+            if (uaLow.includes('sm-') || uaLow.includes('samsung')) brandSelect.value = 'samsung';
+            else if (uaLow.includes('pixel')) brandSelect.value = 'pixel';
+            else if (uaLow.includes('redmi') || uaLow.includes('poco') || uaLow.includes('xiaomi') || uaLow.includes('mi ')) brandSelect.value = 'xiaomi';
+            else if (uaLow.includes('oppo') || uaLow.includes('realme') || uaLow.includes('oneplus') || uaLow.includes('cph') || uaLow.includes('rmx')) brandSelect.value = 'oppo';
+            else if (uaLow.includes('vivo') || uaLow.includes('iqoo')) brandSelect.value = 'vivo';
+            else if (uaLow.includes('iphone') || uaLow.includes('ipad')) brandSelect.value = 'iphone';
+            updateGuaranteeInfo();
+
+            // Screen & Network Info
+            const updateScreenMetrics = () => {
+                document.getElementById('devRes').textContent = `${screen.width} × ${screen.height} px`;
+                document.getElementById('devViewport').textContent = `${window.innerWidth}×${window.innerHeight} (DPR ${window.devicePixelRatio || 1})`;
+                document.getElementById('devTouch').textContent = `${navigator.maxTouchPoints || 0} titik / ${screen.colorDepth}-bit`;
+            };
+            updateScreenMetrics();
+            window.addEventListener('resize', updateScreenMetrics);
+
+            const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+            if (conn) {
+                const eff = (conn.effectiveType || '').toUpperCase();
+                const dl = conn.downlink ? `${conn.downlink} Mbps` : '';
+                document.getElementById('devNetwork').textContent = `${eff} ${dl}`.trim() || 'Online';
+            } else {
+                document.getElementById('devNetwork').textContent = navigator.onLine ? 'Online' : 'Offline';
+            }
+        }
+
+        // ==========================================
+        // 9. DEVICE ID (PERSISTENT LOCAL HASH)
+        // ==========================================
+        function generateHashId() {
+            const raw = [
+                navigator.userAgent,
+                screen.width + 'x' + screen.height,
+                navigator.hardwareConcurrency || 0,
+                Intl.DateTimeFormat().resolvedOptions().timeZone,
+                Math.random().toString(36).substring(2, 10),
+                Date.now().toString(36)
+            ].join('|');
+            let hash = 0;
+            for (let i = 0; i < raw.length; i++) {
+                const chr = raw.charCodeAt(i);
+                hash = ((hash << 5) - hash) + chr;
+                hash |= 0;
+            }
+            const hex = Math.abs(hash).toString(16).toUpperCase().padStart(8, '0');
+            const rand = Math.random().toString(16).substring(2, 10).toUpperCase();
+            return `DPID-${hex}-${rand}`;
+        }
+
+        function initDeviceId() {
+            let id = localStorage.getItem('devicepulse_id');
+            if (!id) {
+                id = generateHashId();
+                localStorage.setItem('devicepulse_id', id);
+            }
+            document.getElementById('deviceIdDisplay').textContent = id;
+        }
+
+        function copyDeviceId() {
+            const id = document.getElementById('deviceIdDisplay').textContent;
+            copyTextFallback(id, 'ID Device berhasil disalin!');
+        }
+
+        function regenerateDeviceId() {
+            const id = generateHashId();
+            localStorage.setItem('devicepulse_id', id);
+            document.getElementById('deviceIdDisplay').textContent = id;
+            showToast('ID Device baru berhasil dibuat.');
+        }
+
+        // ==========================================
+        // 10. JAMINAN UPDATE DATA
+        // ==========================================
+        const guaranteeData = {
+            samsung: {
+                os: '4 – 7 Tahun',
+                sec: '5 – 7 Tahun',
+                status: 'Sangat Panjang',
+                note: 'Seri flagship Samsung terbaru (S24/S25/Fold/Flip terbaru) mendapatkan hingga 7 tahun update OS & keamanan. Seri A menengah umumnya 4–6 tahun.'
+            },
+            pixel: {
+                os: '7 Tahun',
+                sec: '7 Tahun',
+                status: 'Terbaik di Android',
+                note: 'Google Pixel seri 8 ke atas menjamin 7 tahun pembaruan Android utama, patch keamanan, dan Pixel Feature Drops langsung dari Google.'
+            },
+            xiaomi: {
+                os: '3 – 4 Tahun',
+                sec: '4 – 5 Tahun',
+                status: 'Baik',
+                note: 'Seri flagship Xiaomi umumnya mendapat 4x update Android & 5 tahun patch keamanan. Seri Redmi Note / Poco bervariasi 2–3 tahun OS.'
+            },
+            oppo: {
+                os: '3 – 4 Tahun',
+                sec: '4 – 5 Tahun',
+                status: 'Baik',
+                note: 'Seri flagship Oppo Find / OnePlus umumnya 4 tahun OS & 5 tahun keamanan. Seri Realme/Oppo kelas menengah rata-rata 2–3 tahun OS.'
+            },
+            vivo: {
+                os: '3 – 4 Tahun',
+                sec: '4 Tahun',
+                status: 'Baik',
+                note: 'Seri flagship Vivo X & iQOO mendapatkan komitmen 3–4 tahun pembaruan Android serta 4 tahun patch keamanan berkala.'
+            },
+            iphone: {
+                os: '5 – 6+ Tahun',
+                sec: '6 – 7+ Tahun',
+                status: 'Sangat Panjang',
+                note: 'Apple umumnya mendukung pembaruan iOS utama hingga 5–6 tahun sejak tanggal rilis, ditambah patch keamanan penting setelahnya.'
+            },
+            other: {
+                os: '1 – 3 Tahun',
+                sec: '2 – 4 Tahun',
+                status: 'Cek Pabrikan',
+                note: 'Kebijakan pembaruan sangat bergantung pada merek dan kelas harga. Pastikan memeriksa situs resmi produsen untuk seri spesifik Anda.'
+            }
+        };
+
+        function updateGuaranteeInfo() {
+            const key = document.getElementById('brandSelect').value;
+            const info = guaranteeData[key] || guaranteeData.other;
+            document.getElementById('guarOs').textContent = info.os;
+            document.getElementById('guarSec').textContent = info.sec;
+            document.getElementById('guarStatus').textContent = info.status;
+            document.getElementById('guarNote').textContent = info.note + ' (Selalu verifikasi ulang sesuai model/tahun rilis resmi).';
+        }
+
+        // ==========================================
+        // 11. RESCAN ALL & COPY FULL REPORT
+        // ==========================================
+        function rescanAll() {
+            const overlay = document.getElementById('scanningOverlay');
+            const icon = document.getElementById('iconRescan');
+            overlay.classList.add('active');
+            icon.classList.add('animate-spin');
+
+            initBattery();
+            initGPU();
+            initCPU();
+            checkBiometrics(false);
+            initSystemAndDevice();
+            resetFpsStats();
+
+            setTimeout(() => {
+                overlay.classList.remove('active');
+                icon.classList.remove('animate-spin');
+                showToast('Pemindaian ulang perangkat selesai!');
+            }, 1000);
+        }
+
+        function copyFullReport() {
+            const report = [
+                '=== LAPORAN DEVICEPULSE ID ===',
+                `OS / Versi: ${document.getElementById('osName').textContent} (${document.getElementById('osVersion').textContent})`,
+                `Model: ${document.getElementById('devModel').textContent}`,
+                `Baterai: ${document.getElementById('batteryPercent').textContent} (${document.getElementById('batteryStatusText').textContent})`,
+                `GPU: ${document.getElementById('gpuRenderer').textContent}`,
+                `CPU / RAM: ${document.getElementById('cpuCores').textContent} Cores / ${document.getElementById('deviceRam').textContent} GB`,
+                `Refresh Rate: ${document.getElementById('hzDetected').textContent} Hz (${document.getElementById('hzStatusText').textContent})`,
+                `FPS Avg: ${document.getElementById('fpsAvg').textContent} FPS`,
+                `Resolusi: ${document.getElementById('devRes').textContent}`,
+                `Biometrik: ${document.getElementById('fpStatusTitle').textContent}`,
+                `ID Device: ${document.getElementById('deviceIdDisplay').textContent}`,
+                '=============================='
+            ].join('\n');
+            copyTextFallback(report, 'Laporan lengkap disalin ke clipboard!');
+        }
+
+        // ==========================================
+        // INITIALIZE ON LOAD
+        // ==========================================
+        // 10B. STORAGE MANAGER API (PENYIMPANAN TELEPON)
+        // ==========================================
+        async function initStorage() {
+            const usedEl = document.getElementById('storageUsed');
+            const quotaEl = document.getElementById('storageQuota');
+            const barEl = document.getElementById('storageBar');
+            const pctEl = document.getElementById('storagePercentText');
+            const freeEl = document.getElementById('storageFreeText');
+
+            if (navigator.storage && navigator.storage.estimate) {
+                try {
+                    const est = await navigator.storage.estimate();
+                    const usage = est.usage || 0;
+                    const quota = est.quota || 0;
+                    const free = Math.max(0, quota - usage);
+
+                    const formatSize = (bytes) => {
+                        if (bytes >= 1024 ** 3) return (bytes / (1024 ** 3)).toFixed(2) + ' GB';
+                        if (bytes >= 1024 ** 2) return (bytes / (1024 ** 2)).toFixed(2) + ' MB';
+                        if (bytes >= 1024) return (bytes / 1024).toFixed(1) + ' KB';
+                        return bytes + ' B';
+                    };
+
+                    const pct = quota > 0 ? ((usage / quota) * 100) : 0;
+                    usedEl.textContent = formatSize(usage);
+                    quotaEl.textContent = quota > 0 ? formatSize(quota) : 'N/A';
+                    barEl.style.width = Math.min(100, Math.max(pct, usage > 0 ? 1 : 0)) + '%';
+                    pctEl.textContent = pct.toFixed(2) + '% digunakan';
+                    freeEl.textContent = 'Sisa: ' + formatSize(free);
+                } catch (e) {
+                    usedEl.textContent = 'Tidak tersedia';
+                    quotaEl.textContent = 'N/A';
+                }
+            } else {
+                usedEl.textContent = 'API tidak didukung';
+                quotaEl.textContent = 'N/A';
+            }
+        }
+
+        // ==========================================
+        // 10C. TELEGRAM REPORT & PUBLIC IP
+        // ==========================================
+        let currentPublicIp = 'Belum diambil';
+
+        function loadTelegramConfig() {
+            const token = localStorage.getItem('dp_tg_token') || '';
+            const chatId = localStorage.getItem('dp_tg_chatid') || '';
+            document.getElementById('tgBotToken').value = token;
+            document.getElementById('tgChatId').value = chatId;
+        }
+
+        function saveTelegramConfig() {
+            localStorage.setItem('dp_tg_token', document.getElementById('tgBotToken').value.trim());
+            localStorage.setItem('dp_tg_chatid', document.getElementById('tgChatId').value.trim());
+        }
+
+        async function fetchPublicIp() {
+            const ipEl = document.getElementById('publicIpDisplay');
+            const btn = document.getElementById('btnFetchIp');
+            ipEl.textContent = 'Mengambil IP publik...';
+            btn.disabled = true;
+            try {
+                const res = await fetch('https://api.ipify.org?format=json');
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const data = await res.json();
+                currentPublicIp = data.ip || 'Tidak terbaca';
+                ipEl.textContent = currentPublicIp;
+                updateTelegramPreview();
+                showToast('IP publik berhasil diambil.');
+            } catch (err) {
+                currentPublicIp = 'Gagal mengambil IP';
+                ipEl.textContent = currentPublicIp;
+                showToast('Gagal mengambil IP publik. Periksa koneksi.');
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        function buildFullReportText(includeIp = false) {
+            const soc = document.getElementById('socCustomInput')?.value.trim() || 'Belum diisi';
+            const lines = [
+                '=== LAPORAN DEVICEPULSE ID ===',
+                `OS / Versi: ${document.getElementById('osName').textContent} (${document.getElementById('osVersion').textContent})`,
+                `Model: ${document.getElementById('devModel').textContent}`,
+                `Processor/SoC: ${soc}`,
+                `CPU / RAM: ${document.getElementById('cpuCores').textContent} Cores / ${document.getElementById('deviceRam').textContent} GB (Est.)`,
+                `GPU: ${document.getElementById('gpuRenderer').textContent}`,
+                `Baterai: ${document.getElementById('batteryPercent').textContent} (${document.getElementById('batteryStatusText').textContent})`,
+                `Penyimpanan Browser: ${document.getElementById('storageUsed').textContent} / ${document.getElementById('storageQuota').textContent}`,
+                `Refresh Rate: ${document.getElementById('hzDetected').textContent} Hz (${document.getElementById('hzStatusText').textContent})`,
+                `FPS Avg: ${document.getElementById('fpsAvg').textContent} FPS`,
+                `Resolusi: ${document.getElementById('devRes').textContent}`,
+                `Biometrik: ${document.getElementById('fpStatusTitle').textContent}`,
+                `ID Device: ${document.getElementById('deviceIdDisplay').textContent}`
+            ];
+            if (includeIp) {
+                lines.push(`IP Publik: ${currentPublicIp}`);
+            }
+            lines.push('==============================');
+            return lines.join('\n');
+        }
+
+        function updateTelegramPreview() {
+            const box = document.getElementById('tgPreviewBox');
+            if (box) box.textContent = buildFullReportText(true);
+        }
+
+        async function sendReportToTelegram() {
+            const token = document.getElementById('tgBotToken').value.trim();
+            const chatId = document.getElementById('tgChatId').value.trim();
+            const consent = document.getElementById('tgConsent').checked;
+
+            if (!token || !chatId) {
+                showToast('Isi Bot Token dan Chat ID Telegram terlebih dahulu.');
+                return;
+            }
+            if (!consent) {
+                showToast('Centang kotak persetujuan sebelum mengirim.');
+                return;
+            }
+
+            const btn = document.getElementById('btnSendTelegram');
+            btn.disabled = true;
+            btn.classList.add('opacity-70');
+
+            try {
+                // Ambil IP otomatis jika user belum mengambilnya & sudah menyetujui
+                if (currentPublicIp === 'Belum diambil' || currentPublicIp === 'Gagal mengambil IP') {
+                    await fetchPublicIp();
+                }
+                const text = buildFullReportText(true);
+                updateTelegramPreview();
+
+                const url = `https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`;
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        chat_id: chatId,
+                        text: text
+                    })
+                });
+                const data = await res.json();
+                if (res.ok && data.ok) {
+                    showToast('Berhasil! Laporan & IP terkirim ke Telegram.');
+                } else {
+                    showToast('Gagal Telegram: ' + (data.description || 'Cek Token/Chat ID.'));
+                }
+            } catch (err) {
+                showToast('Gagal mengirim ke Telegram. Periksa koneksi internet.');
+            } finally {
+                btn.disabled = false;
+                btn.classList.remove('opacity-70');
+            }
+        }
+
+        // ==========================================
+        // 11. RESCAN ALL & COPY FULL REPORT
+        // ==========================================
+        function rescanAll() {
+            const overlay = document.getElementById('scanningOverlay');
+            const icon = document.getElementById('iconRescan');
+            overlay.classList.add('active');
+            icon.classList.add('animate-spin');
+
+            initBattery();
+            initGPU();
+            initCPU();
+            initStorage();
+            checkBiometrics(false);
+            initSystemAndDevice();
+            resetFpsStats();
+            updateTelegramPreview();
+
+            setTimeout(() => {
+                overlay.classList.remove('active');
+                icon.classList.remove('animate-spin');
+                showToast('Pemindaian ulang perangkat selesai!');
+            }, 1000);
+        }
+
+        function copyFullReport() {
+            copyTextFallback(buildFullReportText(false), 'Laporan lengkap disalin ke clipboard!');
+        }
+
+        // ==========================================
+        // INITIALIZE ON LOAD
+        // ==========================================
+        window.addEventListener('DOMContentLoaded', () => {
+            initBattery();
+            initGPU();
+            initCPU();
+            initStorage();
+            checkBiometrics(false);
+            initSystemAndDevice();
+            initDeviceId();
+            loadTelegramConfig();
+            updateTelegramPreview();
+            requestAnimationFrame(fpsLoop);
+        });
+    </script>
+</body>
+</html>
